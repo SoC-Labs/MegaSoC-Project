@@ -27,8 +27,13 @@ localparam int unsigned FULL_BOOT_IMAGE_SECTOR = 'h3000;
 // 3-sector pattern is (k * 7 + 'h11) & 'hff.
 localparam int unsigned FULL_BOOT_WR_SECTOR  = 'h3100;
 localparam int unsigned FULL_BOOT_WR_SECTORS = 3;
+// Default SD image, relative to the run folder. A test runs in
+// simulate/<dir>/<test> (3 levels below the repo root) or, for nightlies since
+// 2026-11-25, in simulate/nightly/<run>/<group>/<test> (5 levels); the test
+// tries both (2026-11-27: run_vip cannot pass +SD_BOOT_IMAGE).
 localparam string       FULL_BOOT_IMAGE_DEFAULT =
   "../../../megasoc_tech/software/src/full_boot_sd_dram_tests/sd_image/sd_boot_image.hex";
+localparam string       FULL_BOOT_IMAGE_DEFAULT_NIGHTLY = {"../../", FULL_BOOT_IMAGE_DEFAULT};
 
 class sdio_full_boot_image;
 
@@ -141,9 +146,16 @@ class sdio_full_boot_test extends sdio_base_test;
 
     super.start_of_simulation_phase(phase);
 
-    if (!$value$plusargs("SD_BOOT_IMAGE=%s", path))
+    if (!$value$plusargs("SD_BOOT_IMAGE=%s", path)) begin
+      int fd;
       path = FULL_BOOT_IMAGE_DEFAULT;
+      fd = $fopen(path, "r");
+      if (fd != 0) $fclose(fd);
+      else path = FULL_BOOT_IMAGE_DEFAULT_NIGHTLY;
+    end
     err = image.load(path);
+    if (err != "" && path == FULL_BOOT_IMAGE_DEFAULT_NIGHTLY)
+      err = {err, " (also tried '", FULL_BOOT_IMAGE_DEFAULT, "')"};
     if (err != "")
       `uvm_fatal("start_of_simulation_phase", err)
 
