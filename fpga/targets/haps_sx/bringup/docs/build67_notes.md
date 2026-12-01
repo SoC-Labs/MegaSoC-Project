@@ -126,8 +126,8 @@ in other code. Linux then ran on build 67 for 2 days 21 h 37 min without a reset
 ## 8. Cost
 The 10-image regression takes 283 s instead of 193 s. Each word read from the flash is now a real 16-byte fetch,
 where the old module served every second word from the line it still held. Linux boot time is unchanged. The
-controller's own flash cache would cut the fetches by four, but with it on no image starts on this board
-(`build68_notes.md`, section 7).
+controller's own flash cache would cut the fetches by four. The first version of this note said that no image starts
+with it on. That was a fault of the test script; the flash cache works (`flash_cache_check_20261201.md`).
 
 ## 9. The diagnostic stub
 `firmware/abort_stub/`. It needs no rebuild of the image under test, so the code that fails does not move.

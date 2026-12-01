@@ -113,7 +113,12 @@ The fault of 27 November, same images and bench scripts (`host/rate_test.sh`, `h
 Every image in these tests was programmed and verified by the unchanged monitor. Linux was up 17 h 32 min on
 build 68 when this was written, without a reset.
 
-## 7. Open: the controller's flash cache does not work on the board
+## 7. The controller's flash cache: corrected on 1 December
+**The failures below were a fault of the test script, not of the flash cache.** The script sent the monitor's `i`
+command between the flash start-up and the jump, and `i` takes the flash chip out of continuous read. Without it,
+build 68 passes 13 of 13 images and 100 of 100 starts with the flash cache on. See `flash_cache_check_20261201.md`.
+The rest of this section is kept as written on 30 November.
+
 `host/cacheon.py` does the Winbond start-up without the jump (`n 6 0`) and lets the monitor's `g` turn the flash
 cache on and jump.
 
@@ -130,7 +135,8 @@ cache on and jump.
 - The boot flow does not use this mode. The stock boot code and the monitor's flash boot both leave the cache off,
   and every result in these notes was taken with it off.
 
-The cause is not established and there is no ticket yet.
+Written on 30 November: "The cause is not established and there is no ticket yet." The cause is the test, see the
+top of this section.
 
 ## 8. Not run
 - SoC-level simulation with the variant, netlist simulation, a CDC check and a formal proof.
