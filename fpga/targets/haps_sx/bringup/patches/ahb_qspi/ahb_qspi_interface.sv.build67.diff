@@ -1,0 +1,87 @@
+--- a/ahb_qspi_interface.sv
++++ b/ahb_qspi_interface.sv
+@@ -52,7 +52,8 @@
+ wire [127:0] AHB_QSPI_RDATA_i = {AHB_QSPI_RDATA_W3,AHB_QSPI_RDATA_W0, AHB_QSPI_RDATA_W1, AHB_QSPI_RDATA_W2};
+ 
+ // AHB FSM
+-enum {IDLE, WAIT_READ, ERR} current_state, next_state;
++// build 67 (27 Nov 2026): START added, see the note at the state decode below.
++enum {IDLE, WAIT_READ, ERR, START} current_state, next_state;
+ 
+ // AHB lite last regs
+ reg                 last_HSEL;
+@@ -65,7 +66,13 @@
+ reg         qspi_ready;
+ reg         qspi_started;
+ 
+-assign HREADYOUT = ((current_state==IDLE && last_HTRANS[1]==1'b0)||(current_state==ERR)) ? 1'b1: qspi_ready; //(current_state==IDLE)? 1'b1 : qspi_ready;
++// build 67: IDLE never owns a transfer any more, so it is always ready. START holds the transfer that was accepted on a
++// completion edge for one cycle. (Was: ready in IDLE only if the last cycle had no address phase, else qspi_ready.)
++assign HREADYOUT = (current_state==IDLE || current_state==ERR) ? 1'b1 :
++                   (current_state==START)                      ? 1'b0 : qspi_ready;
++
++// An address phase counts only when the bus accepts it.
++wire addr_acc = HREADY & HSELx & HTRANS[1];
+ assign HRESP = (current_state == ERR) ? 1'b1 : 1'b0;
+ 
+ // 2026-09-14: AHB_QSPI_ENABLE_ACK and AHB_QSPI_BUSY are driven on
+@@ -112,27 +119,28 @@
+     end
+ end
+ 
++// build 67 (27 Nov 2026), SD test abort investigation. The old decode left WAIT_READ for IDLE on every completion and
++// ignored the address phase that an AHB master may present in that same cycle. Such a transfer was never fetched: one
++// cycle later HREADYOUT was still qspi_ready = 1 and the transfer completed with the previous line in HRDATA. With the
++// flash cache in bypass every word read comes here, so a word read accepted on the completion edge of a read of the
++// PREVIOUS 16-byte line returned a word of that previous line (found on the board: the first word of every 16-byte
++// group of a CPU cache line was one group old). Same defect as upstream sl_ahb_qspi 2cb3cb5 (H-PIPE), fixed here with
++// the smallest change: the accepted transfer goes through START, which takes one cycle exactly like IDLE did, so the
++// timing towards the QSPI controller is the one that has been running on the board.
+ always_comb begin
+     next_state = IDLE;
+ 
+     case(current_state)
+-        IDLE:           if(HTRANS[1]==1'b0)
+-                            next_state = IDLE;
+-                        else if(HSELx) begin
+-                            if(~XIP_ACTIVE)
+-                                next_state = ERR;
+-                            else if(HSELx & HWRITE)
+-                                next_state = ERR;
+-                            else 
+-                                next_state = WAIT_READ;
+-                        end 
++        IDLE:           if(addr_acc)
++                            next_state = (~XIP_ACTIVE | HWRITE) ? ERR : WAIT_READ;
+                         else
+                             next_state = IDLE;
+-        ERR:            next_state = IDLE;
++        ERR:            next_state = addr_acc ? START : IDLE;
+         WAIT_READ:      if(qspi_ready)
+-                            next_state = IDLE;
++                            next_state = addr_acc ? START : IDLE;
+                         else
+                             next_state = WAIT_READ;
++        START:          next_state = (~XIP_ACTIVE | last_HWRITE) ? ERR : WAIT_READ;
+         default:        next_state = IDLE;
+     endcase
+ end
+@@ -144,7 +152,7 @@
+         qspi_started <= 1'b0;
+         AHB_QSPI_ADDR <= 22'd0;
+     end else begin
+-        if(current_state == WAIT_READ) begin
++        if(current_state == WAIT_READ && ~qspi_ready) begin   // build 67: the completion cycle clears the handshake
+             if(AHB_QSPI_BUSY_sync!=1'b1) begin
+                 if(qspi_started==1'b0) begin
+                     AHB_QSPI_ENABLE <= 1'b1;
+@@ -164,7 +172,8 @@
+             AHB_QSPI_ENABLE <= 1'b0;
+             qspi_started <= 1'b0;
+             qspi_ready <=1'b0;
+-            AHB_QSPI_ADDR <= {HADDR[ADDR_W-1:4],4'b0000};
++            // build 67: in START the bus already shows the next address phase; the held transfer's address is last_HADDR
++            AHB_QSPI_ADDR <= (current_state==START) ? {last_HADDR[ADDR_W-1:4],4'b0000} : {HADDR[ADDR_W-1:4],4'b0000};
+         end
+     end
+ 
