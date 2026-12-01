@@ -1,0 +1,35 @@
+tb_qspi_stale_read.sv, run of 1 December 2026 with run_tb_qspi_stale_read.sh (Vivado simulator 2024.1).
+Each line: bus pattern, word reads, wrong words, 16-byte fetches from the flash.
+
+== FPGA copy of builds up to 66b
+c8f81359  ahb_qspi_interface.sv  (fpga)
+A  one line from an idle bus                  : 16 word reads, 0 wrong, 8 flash fetches
+B  two lines back to back                     : 32 word reads, 0 wrong, 16 flash fetches
+C  two lines, 1 idle cycle after word 1       : 32 word reads, 7 wrong, 17 flash fetches
+D  two lines, 1 idle cycle after word 2       : 32 word reads, 0 wrong, 16 flash fetches
+E  two lines, 1 idle cycle after word 3       : 32 word reads, 7 wrong, 17 flash fetches
+F  one word read, then a line, back to back   : 17 word reads, 4 wrong, 9 flash fetches
+G  two lines, 1 idle cycle between them       : 32 word reads, 0 wrong, 16 flash fetches
+R  random reads and gaps                      : 2400 word reads, 120 wrong
+
+== FPGA copy with the build 67 change
+922827e6  ahb_qspi_interface.sv  (fpga)
+A  one line from an idle bus                  : 16 word reads, 0 wrong, 16 flash fetches
+B  two lines back to back                     : 32 word reads, 0 wrong, 32 flash fetches
+C  two lines, 1 idle cycle after word 1       : 32 word reads, 0 wrong, 32 flash fetches
+D  two lines, 1 idle cycle after word 2       : 32 word reads, 0 wrong, 32 flash fetches
+E  two lines, 1 idle cycle after word 3       : 32 word reads, 0 wrong, 32 flash fetches
+F  one word read, then a line, back to back   : 17 word reads, 0 wrong, 17 flash fetches
+G  two lines, 1 idle cycle between them       : 32 word reads, 0 wrong, 32 flash fetches
+R  random reads and gaps                      : 2400 word reads, 0 wrong
+
+== sl_ahb_qspi 6d3cab5, compiled by build 68
+330ac015  ahb_qspi_interface.sv  (upstream)
+A  one line from an idle bus                  : 16 word reads, 0 wrong, 16 flash fetches
+B  two lines back to back                     : 32 word reads, 0 wrong, 32 flash fetches
+C  two lines, 1 idle cycle after word 1       : 32 word reads, 0 wrong, 32 flash fetches
+D  two lines, 1 idle cycle after word 2       : 32 word reads, 0 wrong, 32 flash fetches
+E  two lines, 1 idle cycle after word 3       : 32 word reads, 0 wrong, 32 flash fetches
+F  one word read, then a line, back to back   : 17 word reads, 0 wrong, 17 flash fetches
+G  two lines, 1 idle cycle between them       : 32 word reads, 0 wrong, 32 flash fetches
+R  random reads and gaps                      : 2400 word reads, 0 wrong
