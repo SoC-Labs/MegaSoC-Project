@@ -1,0 +1,48 @@
+--- a/logical/power_control/megasoc_ROM_power_control.sv
++++ b/logical/power_control/megasoc_ROM_power_control.sv
+@@ -2,7 +2,8 @@
+ 
+ module megasoc_ROM_power_control(
+     input  wire         PCLK,
+-    input  wire         PRESETn,
++    input  wire         PRESETn,      // power-on reset: PCSM (power switches) only
++    input  wire         PPU_RESETn,   // build 69 (upstream #17): power-on reset or a warm reset, for the PPU and the LPD
+ 
+     apb3.subordinate    ROM_PPU_APB,
+     qchannel.master     ROM_qchan_q,
+@@ -61,7 +62,7 @@
+ 
+ pck600_ppu_smc_q u_pck_ppu_rom_q(
+     .clk(PCLK),
+-    .reset_n(PRESETn),
++    .reset_n(PPU_RESETn),
+ 
+     .dftcgen(1'b0),
+     .dftisodisable(1'b0),
+@@ -75,7 +76,7 @@
+     .prdata_o(ROM_PPU_APB.prdata),
+     .pready_o(ROM_PPU_APB.pready),
+     .pslverr_o(ROM_PPU_APB.pslverr),
+-    .pwakeup_i(PRESETn),
++    .pwakeup_i(PPU_RESETn),
+ 
+     .irq_o(),
+ 
+@@ -97,7 +98,7 @@
+     .pcsm_pstate_o(pcsm_pstate),
+     .pcsm_paccept_i(pcsm_paccept),
+ 
+-    .ppuclk_qreqn_i(PRESETn),
++    .ppuclk_qreqn_i(PPU_RESETn),
+     .ppuclk_qacceptn_o(),
+     .ppuclk_qdeny_o(),
+     .ppuclk_qactive_o(),
+@@ -111,7 +112,7 @@
+     .ACTIVE_DENY(0)
+ ) u_pck_lpd_rom_q(
+     .clk(PCLK),
+-    .reset_n(PRESETn),
++    .reset_n(PPU_RESETn),
+ 
+     .ctrl_qreqn_i(lpd_qreqn),
+     .ctrl_qacceptn_o(lpd_qacceptn),

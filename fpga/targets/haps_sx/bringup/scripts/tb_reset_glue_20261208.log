@@ -1,0 +1,101 @@
+tb_reset_glue.sv, run of 8 December 2026 (run_tb_reset_glue.sh, Vivado simulator 2024.1): megasoc_reset_ctrl of MegaSoC-Tech 65d8aba
+with the reset glue cut out of the build 69 megasoc_tech_wrapper.sv. Clock 20 MHz; (+n) = cycles since the last mark.
+
+== 1. power-on reset released (cycle 0)
+  cycle 0 (+0): SYS_RESETn_int falls
+  cycle 0 (+0): CPU warm reset falls
+  cycle 1 (+1): SYS_HRESETn falls
+  cycle 1 (+1): SYS_PRESETn falls
+  cycle 5 (+0): SYS_RESETn_int rises (low for 5 cycles)
+  cycle 5 (+0): CPU warm reset rises
+  cycle 8 (+3): SYS_RESETn_int falls
+  cycle 8 (+3): CPU warm reset falls
+  cycle 11 (+6): SYS_HRESETn rises
+  cycle 15 (+10): SYS_PRESETn rises
+  cycle 20 (+15): SYS_RESETn_int rises (low for 12 cycles)
+  cycle 20 (+15): CPU warm reset rises
+  ok   after power-on: every reset released
+  ok   after power-on (PORESET): RESET_STATUS = 00000010
+  ok   power-on: SYS_RESETn_int goes low once more after the release, the AHB and APB resets only rise: reset pulses int/ahb/apb = 1/0/0
+  ok   PORESET cleared by writing 1: RESET_STATUS = 00000000
+== 2. software reset, RESET_REQ bit 0 (cycle 58)
+  cycle 64 (+6): DRAM quiesce request (acknowledged at once)
+  cycle 67 (+9): SYS_HRESETn falls
+  cycle 67 (+9): SYS_PRESETn falls
+  cycle 67 (+9): SYS_RESETn_int falls
+  cycle 67 (+9): CPU warm reset falls
+  cycle 71 (+13): SYS_HRESETn rises
+  cycle 75 (+17): SYS_PRESETn rises
+  cycle 80 (+22): SYS_RESETn_int rises (low for 13 cycles)
+  cycle 80 (+22): CPU warm reset rises
+  ok   after the software reset: every reset released
+  ok   SWRESET: RESET_STATUS = 00000001
+  ok   software reset: reset pulses int/ahb/apb = 1/1/1
+  ok   SWRESET cleared: RESET_STATUS = 00000000
+== 3. watchdog reset request (level, held until the APB reset) (cycle 114)
+  cycle 119 (+5): DRAM quiesce request (acknowledged at once)
+  cycle 122 (+8): SYS_HRESETn falls
+  cycle 122 (+8): SYS_PRESETn falls
+  cycle 122 (+8): SYS_RESETn_int falls
+  cycle 122 (+8): CPU warm reset falls
+  cycle 126 (+12): SYS_HRESETn rises
+  cycle 130 (+16): SYS_PRESETn rises
+  cycle 135 (+21): SYS_RESETn_int rises (low for 13 cycles)
+  cycle 135 (+21): CPU warm reset rises
+  ok   after the watchdog reset: every reset released
+  ok   WDOG: RESET_STATUS = 00000002
+  ok   watchdog reset: reset pulses int/ahb/apb = 1/1/1
+== 4. debug reset request held high for 100 cycles (cycle 164)
+  cycle 170 (+6): DRAM quiesce request (acknowledged at once)
+  cycle 173 (+9): SYS_HRESETn falls
+  cycle 173 (+9): SYS_PRESETn falls
+  cycle 173 (+9): SYS_RESETn_int falls
+  cycle 173 (+9): CPU warm reset falls
+  cycle 177 (+13): SYS_HRESETn rises
+  cycle 181 (+17): SYS_PRESETn rises
+  cycle 186 (+22): SYS_RESETn_int rises (low for 13 cycles)
+  cycle 186 (+22): CPU warm reset rises
+  ok   while the request is still high: every reset released
+  ok   DBG: RESET_STATUS = 00000004
+  ok   held request = one reset: reset pulses int/ahb/apb = 1/1/1
+== 5. RESET_REQ bits 1 and 2 (register requests for the watchdog and debug causes), bit 3 ignored (cycle 305)
+  cycle 312 (+7): DRAM quiesce request (acknowledged at once)
+  cycle 315 (+10): SYS_HRESETn falls
+  cycle 315 (+10): SYS_PRESETn falls
+  cycle 315 (+10): SYS_RESETn_int falls
+  cycle 315 (+10): CPU warm reset falls
+  cycle 319 (+14): SYS_HRESETn rises
+  cycle 323 (+18): SYS_PRESETn rises
+  cycle 328 (+23): SYS_RESETn_int rises (low for 13 cycles)
+  cycle 328 (+23): CPU warm reset rises
+  ok   WDOG by register: RESET_STATUS = 00000002
+  cycle 358 (+53): DRAM quiesce request (acknowledged at once)
+  cycle 361 (+56): SYS_HRESETn falls
+  cycle 361 (+56): SYS_PRESETn falls
+  cycle 361 (+56): SYS_RESETn_int falls
+  cycle 361 (+56): CPU warm reset falls
+  cycle 365 (+60): SYS_HRESETn rises
+  cycle 369 (+64): SYS_PRESETn rises
+  cycle 374 (+69): SYS_RESETn_int rises (low for 13 cycles)
+  cycle 374 (+69): CPU warm reset rises
+  ok   DBG by register, WDOG still set: RESET_STATUS = 00000006
+  ok   bit 3 does nothing: RESET_STATUS = 00000006
+  ok   two resets, none for bit 3: reset pulses int/ahb/apb = 2/2/2
+  ok   all causes cleared: RESET_STATUS = 00000000
+== 6. board reset in the middle of a warm reset (cycle 454)
+  cycle 460 (+6): DRAM quiesce request (acknowledged at once)
+  cycle 463 (+9): SYS_HRESETn falls
+  cycle 463 (+9): SYS_PRESETn falls
+  cycle 463 (+9): SYS_RESETn_int falls
+  cycle 463 (+9): CPU warm reset falls
+  cycle 467 (+0): SYS_RESETn_int rises (low for 4 cycles)
+  cycle 467 (+0): CPU warm reset rises
+  cycle 470 (+3): SYS_RESETn_int falls
+  cycle 470 (+3): CPU warm reset falls
+  cycle 473 (+6): SYS_HRESETn rises
+  cycle 477 (+10): SYS_PRESETn rises
+  cycle 482 (+15): SYS_RESETn_int rises (low for 12 cycles)
+  cycle 482 (+15): CPU warm reset rises
+  ok   after the board reset: every reset released
+  ok   PORESET only: RESET_STATUS = 00000010
+== TB_RESET_GLUE PASS: 0 errors
