@@ -1,0 +1,162 @@
+/dts-v1/;
+
+/* SoC Labs MegaSoC on the Synopsys HAPS-SX VU19P (FPGA build 59 and later).
+ *
+ * Addresses from megasoc_tech software/lib/sw_lib/host/include/sys_memory_map.h, interrupt IDs from
+ * sys_intr_map.h (SPI number = INTID - 32). The SoC clock is 20 MHz on the FPGA: it drives the Cortex-A53,
+ * the generic-timer counter (CNTVALUEB in megasoc_cpu_ss.sv) and every APB peripheral.
+ *
+ * Console = UART0, the CMSDK APB UART on PMOD3 IO[0]/IO[1] (the bench adapter), Linux driver "arm,mps2-uart"
+ * (ttyMPS0). The PL011 at 0x4000_A000 only has its TX pin on the connector, so it is left disabled.
+ * DRAM = the DDR4 SODIMM behind the NIC-400 DRAM port: CPU 0x8000_0000..0x2_7FFF_FFFF is rank 0 (8 GB);
+ * the first 2 GB are described here. No PSCI: single core, no secondary CPUs, no firmware reset service.
+ *
+ * 8 December 2026 (FPGA build 69 and later): the SoC's reset controller, megasoc_reset_ctrl at 0x4000_B000, is
+ * described as a syscon. RESET_REQ at +0: bit 0 = software reset. RESET_STATUS at +4: bit 0 software, 1 watchdog,
+ * 2 debug, 3 lockup, 4 power-on; write 1 to clear. The syscon-reboot node makes 'reboot' write 1 to RESET_REQ: a warm
+ * reset of the SoC, after which the boot ROM runs again. On builds before 69 the write goes nowhere.
+ */
+
+/ {
+	model = "SoC Labs MegaSoC on HAPS-SX VU19P";
+	compatible = "soclabs,megasoc-haps-sx", "soclabs,megasoc";
+	interrupt-parent = <&gic>;
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	aliases {
+		serial0 = &uart0;
+		serial1 = &uart1;
+		serial2 = &pl011;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs = "console=ttyMPS0,115200 earlycon loglevel=8 rdinit=/init";
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a53";
+			reg = <0>;
+		};
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x80000000>;	/* 2 GB of the 8 GB window */
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* the EL3 shim, its vectors and its stack: the first 64 KB; not even mapped by Linux */
+		shim@80000000 {
+			reg = <0x0 0x80000000 0x0 0x10000>;
+			no-map;
+		};
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		/* PPIs: 13 secure physical (INTID 29), 14 non-secure physical (30), 11 virtual (27), 10 hypervisor (26);
+		 * third cell = CPU mask (cpu 0) | level-low */
+		interrupts = <1 13 0x108>,
+			     <1 14 0x108>,
+			     <1 11 0x108>,
+			     <1 10 0x108>;
+		clock-frequency = <20000000>;		/* fallback; the EL3 shim programs CNTFRQ_EL0 as well */
+	};
+
+	reboot {
+		compatible = "syscon-reboot";
+		regmap = <&resetctrl>;
+		offset = <0x0>;				/* RESET_REQ */
+		mask = <0x1>;
+		value = <0x1>;				/* bit 0: software reset */
+	};
+
+	pclk: clock-pclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <20000000>;
+		clock-output-names = "pclk";
+	};
+
+	soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		gic: interrupt-controller@1101000 {
+			compatible = "arm,gic-400";
+			#interrupt-cells = <3>;
+			#address-cells = <0>;
+			interrupt-controller;
+			reg = <0x0 0x01101000 0x0 0x1000>,	/* distributor */
+			      <0x0 0x01102000 0x0 0x2000>;	/* CPU interface */
+		};
+
+		uart0: serial@40005000 {
+			compatible = "arm,mps2-uart";
+			reg = <0x0 0x40005000 0x0 0x1000>;
+			interrupts = <0 58 4>;			/* UART0_COMB_INTR 90: one combined interrupt, level high */
+			clocks = <&pclk>;
+			status = "okay";
+		};
+
+		uart1: serial@40006000 {
+			compatible = "arm,mps2-uart";
+			reg = <0x0 0x40006000 0x0 0x1000>;
+			interrupts = <0 63 4>;			/* UART1_COMB_INTR 95 */
+			clocks = <&pclk>;
+			status = "disabled";			/* looped back to the PL011 on the FPGA build */
+		};
+
+		pl011: serial@4000a000 {
+			compatible = "arm,pl011", "arm,primecell";
+			reg = <0x0 0x4000a000 0x0 0x1000>;
+			interrupts = <0 76 4>;			/* PL011_UARTINTR 108 */
+			clocks = <&pclk>, <&pclk>;
+			clock-names = "uartclk", "apb_pclk";
+			status = "disabled";			/* TX only on PMOD3 IO[2] */
+		};
+
+		timer0: timer@40000000 {
+			compatible = "arm,mps2-timer";
+			reg = <0x0 0x40000000 0x0 0x1000>;
+			interrupts = <0 39 4>;			/* TIMER0_INTR 71 */
+			clocks = <&pclk>;
+			status = "disabled";			/* the generic timer is the clock source */
+		};
+
+		timer1: timer@40001000 {
+			compatible = "arm,mps2-timer";
+			reg = <0x0 0x40001000 0x0 0x1000>;
+			interrupts = <0 40 4>;			/* TIMER1_INTR 72 */
+			clocks = <&pclk>;
+			status = "disabled";
+		};
+
+		resetctrl: syscon@4000b000 {
+			compatible = "soclabs,megasoc-reset-ctrl", "syscon";
+			reg = <0x0 0x4000b000 0x0 0x1000>;
+		};
+
+		watchdog@40007000 {
+			compatible = "arm,sp805", "arm,primecell";
+			reg = <0x0 0x40007000 0x0 0x1000>;
+			interrupts = <0 64 4>;			/* WATCHDOG_INTR 96 */
+			clocks = <&pclk>, <&pclk>;
+			clock-names = "wdog_clk", "apb_pclk";
+			status = "disabled";			/* CMSDK APB watchdog: SP805-compatible register map, to be confirmed */
+		};
+	};
+};

@@ -1,0 +1,76 @@
+--- dts/megasoc-haps-sx.dts.pre_reboot_20261208	2026-11-02 11:17:14.192929946 +0000
++++ dts/megasoc-haps-sx.dts	2026-12-08 17:59:54.493122109 +0000
+@@ -10,6 +10,11 @@
+  * (ttyMPS0). The PL011 at 0x4000_A000 only has its TX pin on the connector, so it is left disabled.
+  * DRAM = the DDR4 SODIMM behind the NIC-400 DRAM port: CPU 0x8000_0000..0x2_7FFF_FFFF is rank 0 (8 GB);
+  * the first 2 GB are described here. No PSCI: single core, no secondary CPUs, no firmware reset service.
++ *
++ * 8 December 2026 (FPGA build 69 and later): the SoC's reset controller, megasoc_reset_ctrl at 0x4000_B000, is
++ * described as a syscon. RESET_REQ at +0: bit 0 = software reset. RESET_STATUS at +4: bit 0 software, 1 watchdog,
++ * 2 debug, 3 lockup, 4 power-on; write 1 to clear. The syscon-reboot node makes 'reboot' write 1 to RESET_REQ: a warm
++ * reset of the SoC, after which the boot ROM runs again. On builds before 69 the write goes nowhere.
+  */
+ 
+ / {
+@@ -69,6 +74,14 @@
+ 		clock-frequency = <20000000>;		/* fallback; the EL3 shim programs CNTFRQ_EL0 as well */
+ 	};
+ 
++	reboot {
++		compatible = "syscon-reboot";
++		regmap = <&resetctrl>;
++		offset = <0x0>;				/* RESET_REQ */
++		mask = <0x1>;
++		value = <0x1>;				/* bit 0: software reset */
++	};
++
+ 	pclk: clock-pclk {
+ 		compatible = "fixed-clock";
+ 		#clock-cells = <0>;
+@@ -132,6 +145,11 @@
+ 			status = "disabled";
+ 		};
+ 
++		resetctrl: syscon@4000b000 {
++			compatible = "soclabs,megasoc-reset-ctrl", "syscon";
++			reg = <0x0 0x4000b000 0x0 0x1000>;
++		};
++
+ 		watchdog@40007000 {
+ 			compatible = "arm,sp805", "arm,primecell";
+ 			reg = <0x0 0x40007000 0x0 0x1000>;
+--- build/megasoc_fragment.config.pre_reboot_20261208	2026-10-30 16:14:57.373386088 +0000
++++ build/megasoc_fragment.config	2026-12-08 17:59:54.449118061 +0000
+@@ -75,3 +75,10 @@
+ CONFIG_PANIC_ON_OOPS=n
+ CONFIG_SCHED_DEBUG=n
+ CONFIG_FTRACE=n
++# 8 Dec 2026 (FPGA build 69): 'reboot' through the SoC's reset controller, megasoc_reset_ctrl at 0x4000_B000.
++# The device tree describes it as a syscon with a syscon-reboot node (write 1 to RESET_REQ = software reset).
++CONFIG_POWER_RESET=y
++CONFIG_MFD_SYSCON=y
++CONFIG_POWER_RESET_SYSCON=y
++# /dev/mem for the BusyBox devmem applet, so that the shell can read the reset cause register (0x4000_B004)
++CONFIG_DEVMEM=y
+--- rootfs/init.pre_reboot_20261208	2026-10-30 16:14:58.185459981 +0000
++++ rootfs/init	2026-12-08 17:59:54.494122201 +0000
+@@ -1,6 +1,11 @@
+ #!/bin/sh
+ # MegaSoC HAPS-SX initramfs /init - first user-space code on the SoC. Everything is BusyBox.
+ /bin/busybox --install -s
++# 8 Dec 2026: PID 1 is this script and then the shell, not BusyBox init, so a plain 'reboot' would only signal it.
++# Make 'reboot' the direct system call: the kernel then writes RESET_REQ of the SoC's reset controller.
++rm -f /sbin/reboot
++printf '#!/bin/sh\nsync\nexec /bin/busybox reboot -f\n' > /sbin/reboot
++chmod 755 /sbin/reboot
+ mount -t proc proc /proc
+ mount -t sysfs sysfs /sys
+ mount -t devtmpfs devtmpfs /dev 2>/dev/null
+@@ -8,6 +13,6 @@
+ echo
+ echo "MegaSoC HAPS-SX: $(uname -srm) is up after $(cut -d' ' -f1 /proc/uptime) s"
+ echo "cpu: $(grep -m1 'CPU implementer' /proc/cpuinfo | cut -d: -f2 | tr -d ' ') / $(grep -m1 'CPU part' /proc/cpuinfo | cut -d: -f2 | tr -d ' ')  memory: $(grep MemTotal /proc/meminfo | tr -s ' ')"
+-echo "type 'poweroff' for nothing (no PSCI); PB1 on the board resets"
++echo "type 'reboot' to reset the SoC through its reset controller; 'poweroff' only halts (no PSCI)"
+ echo
+ exec setsid cttyhack sh

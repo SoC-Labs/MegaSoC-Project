@@ -1,0 +1,18 @@
+#!/bin/sh
+# MegaSoC HAPS-SX initramfs /init - first user-space code on the SoC. Everything is BusyBox.
+/bin/busybox --install -s
+# 8 Dec 2026: PID 1 is this script and then the shell, not BusyBox init, so a plain 'reboot' would only signal it.
+# Make 'reboot' the direct system call: the kernel then writes RESET_REQ of the SoC's reset controller.
+rm -f /sbin/reboot
+printf '#!/bin/sh\nsync\nexec /bin/busybox reboot -f\n' > /sbin/reboot
+chmod 755 /sbin/reboot
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mount -t tmpfs tmpfs /tmp
+echo
+echo "MegaSoC HAPS-SX: $(uname -srm) is up after $(cut -d' ' -f1 /proc/uptime) s"
+echo "cpu: $(grep -m1 'CPU implementer' /proc/cpuinfo | cut -d: -f2 | tr -d ' ') / $(grep -m1 'CPU part' /proc/cpuinfo | cut -d: -f2 | tr -d ' ')  memory: $(grep MemTotal /proc/meminfo | tr -s ' ')"
+echo "type 'reboot' to reset the SoC through its reset controller; 'poweroff' only halts (no PSCI)"
+echo
+exec setsid cttyhack sh

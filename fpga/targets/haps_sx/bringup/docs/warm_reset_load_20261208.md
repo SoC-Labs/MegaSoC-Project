@@ -84,7 +84,8 @@ Measured at the first start: a 32-block read takes 3 ms, a 32-block write 4 to 8
 - A reset by the debug request input. It is tied off, as upstream.
 - A reset while the monitor programs the flash.
 - SD transfers on one data line, and a reset during the card's initialisation.
-- A reset asked for by Linux. The kernel has no entry for the controller.
+- A reset asked for by Linux. The kernel has no entry for the controller. Done later the same day:
+  `linux_reboot_20261208.md`.
 - The upstream quiesce of the DRAM. The board has no LPDDR4.
 
 ## 7. Building and running
