@@ -1,0 +1,36 @@
+--- a/logical/megasoc_subsystems/megasoc_power_control/megasoc_power_control.sv
++++ b/logical/megasoc_subsystems/megasoc_power_control/megasoc_power_control.sv
+@@ -1,6 +1,11 @@
+ module megasoc_power_control(
+     input  wire         PCLK,
+     input  wire         PRESETn,
++    // build 69 (upstream #17): warm reset (SYS_RESETn_int), low on POR and on
++    // SW/WDOG resets; released in step with SYS_CLK = PCLK). Resets the ROM
++    // and SRAM PPU+LPD so the boot path's memories come back ON after any
++    // reset that re-runs the boot ROM. The CPU group stays on PRESETn.
++    input  wire         WARM_RESETn,
+ 
+     apb3.subordinate    PCK_APB,
+     qchannel.master     ROM_qchan_q,
+@@ -161,9 +166,13 @@
+ );
+ 
+ 
++// ROM and SRAM PPU/LPD reset: power-on reset or any warm reset.
++wire MEM_PPU_RESETn = PRESETn & WARM_RESETn;
++
+ megasoc_ROM_power_control u_megasoc_ROM_power_control(
+     .PCLK(PCLK),
+     .PRESETn(PRESETn),
++    .PPU_RESETn(MEM_PPU_RESETn),
+     .ROM_PPU_APB(ROM_PPU_APB),
+     .ROM_qchan_q(ROM_qchan_q),
+     .ROM_qchan_p(ROM_qchan_p),
+@@ -173,6 +182,7 @@
+ megasoc_SRAM_power_control u_megasoc_SRAM_power_control(
+     .PCLK(PCLK),
+     .PRESETn(PRESETn),
++    .PPU_RESETn(MEM_PPU_RESETn),
+     .SRAM_PPU_APB(SRAM_PPU_APB),
+     .SRAM_qchan_q(SRAM_qchan_q),
+     .SRAM_qchan_p(SRAM_qchan_p),

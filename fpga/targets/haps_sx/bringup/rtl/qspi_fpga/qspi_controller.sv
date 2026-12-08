@@ -1,4 +1,4 @@
-// FPGA VARIANT, GENERATED - do not edit. Made by reclock_qspi.py from SoC-Labs sl_ahb_qspi 6d3cab5, file qspi_controller/logical/qspi_controller.sv (md5 5b7166ec).
+// FPGA VARIANT, GENERATED - do not edit. Made by reclock_qspi.py from SoC-Labs sl_ahb_qspi 04c798c, file qspi_controller/logical/qspi_controller.sv (md5 f609c5b7).
 // Only the clocking differs from upstream: QSPI_SCLK_i is a level, and each block that upstream clocks on an
 // edge of it is clocked on HCLK and enabled by QSPI_SCLK_RISE_EN or QSPI_SCLK_FALL_EN.
 
@@ -274,7 +274,12 @@ end
 // read that has NO_CMD cleared). Without the re-arm guard that wrong decision
 // was hidden by the NO_FETCH->IDLE bounce restarting the request; with the
 // guard it would drop the transfer, so start one cycle after the rise.
-wire start_req = QSPI_enable_sync & ~QSPI_enable_sync_rise & armed;
+// Written as sync & prev rather than sync & ~QSPI_enable_sync_rise (the same
+// function): the old form fed QSPI_enable_sync to the gate both directly and
+// through _rise, a static hazard that pulsed start_req for zero time on the
+// rise edge, and QSPI_nCS (combinational, below) passed that glitch to the
+// pad (2026-11-30).
+wire start_req = QSPI_enable_sync & QSPI_enable_sync_prev & armed;
 
 // QSPI_ENABLE_ACK crosses into HCLK (ahb_qspi_interface) and PCLK
 // (apb_qspi_regs), where a 2-FF synchroniser samples it. It used to be driven

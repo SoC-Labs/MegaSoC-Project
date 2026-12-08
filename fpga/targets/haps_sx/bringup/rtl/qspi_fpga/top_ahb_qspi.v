@@ -1,4 +1,4 @@
-// FPGA VARIANT, GENERATED - do not edit. Made by reclock_qspi.py from SoC-Labs sl_ahb_qspi 6d3cab5, file top_ahb_qspi/logical/top_ahb_qspi.v (md5 e3f223a8).
+// FPGA VARIANT, GENERATED - do not edit. Made by reclock_qspi.py from SoC-Labs sl_ahb_qspi 04c798c, file top_ahb_qspi/logical/top_ahb_qspi.v (md5 e3f223a8).
 // Only the clocking differs from upstream: QSPI_SCLK_i is a level, and each block that upstream clocks on an
 // edge of it is clocked on HCLK and enabled by QSPI_SCLK_RISE_EN or QSPI_SCLK_FALL_EN.
 //-----------------------------------------------------------------------------

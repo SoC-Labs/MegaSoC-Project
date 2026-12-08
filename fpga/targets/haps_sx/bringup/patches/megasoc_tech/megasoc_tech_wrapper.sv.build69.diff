@@ -1,0 +1,176 @@
+--- a/logical/top_megasoc_tech/megasoc_tech_wrapper.sv
++++ b/logical/top_megasoc_tech/megasoc_tech_wrapper.sv
+@@ -1392,6 +1392,68 @@
+ wire CPU_L2_RESETn;
+ 
+ // -------------------------------------------------------------------------
++// Build 69 (8 Dec 2026): the upstream reset controller (megasoc_reset_ctrl in the peripheral subsystem, APB
++// 0x4000_B000), wired as in megasoc_tech_wrapper.sv of MegaSoC-Tech main 65d8aba.
++//   SYS_RESETn      the power-on reset of the SoC = the board reset from haps_reset_ctrl. The QSPI controller, the
++//                   reset controller, the power control and the debug taps of this file stay on it.
++//   SYS_RESETn_int  SYS_RESETn, and low during a warm reset (software, watchdog or debug request). CPU warm and L2
++//                   resets, GIC, NIC-400, SD controller and its bridge, the DRAM port.
++//   SYS_HRESETn, SYS_PRESETn   the staged AHB and APB resets of the peripheral subsystem.
++// FPGA differences from upstream:
++//   - The DDR4 bridge takes SYS_RESETn_int, not the power-on reset. Its two AXI converters and the IP's AXI shim then
++//     reset together with the NIC-400, as they do on every board reset. The DDR4 IP itself is reset from PB1 only, so
++//     the DRAM keeps its contents over a warm reset.
++//   - No LPDDR4: the DRAM quiesce acknowledge follows the request (MegaSoC-Tech #36, the non-LPDDR4 branch).
++//   - The power control keeps its names: CPU_CORE_WRMRSTn and CPU_L2_RESETn are what the CPU sees (upstream: _final),
++//     the power control drives the _pc wires.
++// -------------------------------------------------------------------------
++wire SYS_HRESETn;
++wire SYS_PRESETn;
++
++wire rst_ahb_ctrl_n_o_from_pss;
++wire rst_apb_ctrl_n_o_from_pss;
++wire rst_dbg_ctrl_n_o_from_pss;
++
++logic sys_reset_req_from_pss;
++wire  dram_quiesce_req;
++wire  dram_quiesce_ack;
++logic SYS_RESETn_int;
++logic sys_reset_req_sync1, sys_reset_req_sync2;
++logic [1:0] ahb_ctrl_sync, apb_ctrl_sync;
++
++always_ff @(posedge SYS_CLK or negedge SYS_RESETn) begin
++  if (!SYS_RESETn) begin
++    ahb_ctrl_sync <= 2'b00;
++    apb_ctrl_sync <= 2'b00;
++  end else begin
++    ahb_ctrl_sync <= {ahb_ctrl_sync[0], rst_ahb_ctrl_n_o_from_pss};
++    apb_ctrl_sync <= {apb_ctrl_sync[0], rst_apb_ctrl_n_o_from_pss};
++  end
++end
++
++assign SYS_HRESETn = ahb_ctrl_sync[1];
++assign SYS_PRESETn = apb_ctrl_sync[1];
++
++always_ff @(posedge SYS_CLK or negedge SYS_RESETn) begin
++  if (!SYS_RESETn) begin
++    sys_reset_req_sync1 <= 1'b0;
++    sys_reset_req_sync2 <= 1'b0;
++  end else begin
++    sys_reset_req_sync1 <= sys_reset_req_from_pss;
++    sys_reset_req_sync2 <= sys_reset_req_sync1;
++  end
++end
++
++assign SYS_RESETn_int = SYS_RESETn & ~sys_reset_req_sync2;
++
++// No LPDDR4: nothing to quiesce before a warm reset
++assign dram_quiesce_ack = dram_quiesce_req;
++
++wire CPU_CORE_WRMRSTn_pc, CPU_L2_RESETn_pc;
++assign CPU_CORE_WRMRSTn = CPU_CORE_WRMRSTn_pc & SYS_RESETn_int;
++assign CPU_L2_RESETn    = CPU_L2_RESETn_pc    & SYS_RESETn_int;
++
++// -------------------------------------------------------------------------
+ // Debug taps: CPU_L2 power domain. Structurally this is wired identically
+ // to the working CPU_CORE PPU pattern (megasoc_CPU_power_control.sv), but
+ // it has never actually been observed on hardware - L2 sits directly in
+@@ -1921,7 +1983,7 @@
+ apb3 PCK_APB();
+ apb4 FLASH_CTRL_APB();
+ 
+-wire CPU_nPRESETDBG = SYS_RESETn;
++wire CPU_nPRESETDBG = SYS_RESETn_int;   // build 69, as upstream
+ wire CPU_PCLKENDBG  = 1'b1;
+ 
+ // =========================================================================
+@@ -1946,7 +2008,7 @@
+     .NUM_GICWID_BITS(ID_W-2),
+     .NUM_SPIS(NUM_SPIS)
+ ) u_megasoc_cpu_ss (
+-    .CPU_CLK(SYS_CLK), .RESETn(SYS_RESETn),
++    .CPU_CLK(SYS_CLK), .RESETn(SYS_RESETn_int),
+     .nPRESETDBG(CPU_nPRESETDBG),
+     .CPU_CORE_PORESETn(CPU_CORE_PORESETn),
+     .CPU_CORE_WRMRSTn(CPU_CORE_WRMRSTn),
+@@ -1989,7 +2051,7 @@
+ haps_ddr4_bridge #(
+     .ID_W(ID_W), .DATA_W(64), .ADDR_W(33)
+ ) u_dram_ddr4 (
+-    .ACLK(SYS_CLK), .ARESETn(SYS_RESETn),
++    .ACLK(SYS_CLK), .ARESETn(SYS_RESETn_int),   // build 69: with the NIC-400, see the note at SYS_RESETn_int
+     .DDR4_SYS_CLK_P(DDR4_SYS_CLK_P), .DDR4_SYS_CLK_N(DDR4_SYS_CLK_N), .DDR4_SYS_RST(DDR4_SYS_RST),
+     .DDR4_CALIB_COMPLETE(DDR4_CALIB_COMPLETE),
+     .DDR4_CK_T(DDR4_CK_T), .DDR4_CK_C(DDR4_CK_C), .DDR4_ADR(DDR4_ADR), .DDR4_BA(DDR4_BA), .DDR4_BG(DDR4_BG),
+@@ -2022,7 +2084,7 @@
+ axi4_bram_slave #(
+     .ID_W(ID_W), .DATA_W(64), .ADDR_W(33), .MEM_KB(512), .BD_BIT(19)
+ ) u_dram_error_slave (
+-    .ACLK(SYS_CLK), .ARESETn(SYS_RESETn),
++    .ACLK(SYS_CLK), .ARESETn(SYS_RESETn_int),   // build 69: with the NIC-400, see the note at SYS_RESETn_int
+     .bd_we(bd_we), .bd_re(bd_re), .bd_addr(bd_addr), .bd_wdata(bd_wdata), .bd_wstrb(bd_wstrb), .bd_rdata(bd_rdata),
+     .AWVALID(DRAM_AXI.AWVALID), .AWREADY(DRAM_AXI.AWREADY),
+     .AWID(DRAM_AXI.AWID),       .AWADDR(DRAM_AXI.AWADDR),
+@@ -2204,9 +2266,19 @@
+ // Peripheral Subsystem
+ // =========================================================================
+ megasoc_peripheral_subsystem u_megasoc_peripheral_subsystem(
+-    .PCLK(SYS_CLK), .PRESETn(SYS_RESETn),
+-    .HCLK(SYS_CLK), .HRESETn(SYS_RESETn),
++    .PCLK(SYS_CLK), .PRESETn(SYS_PRESETn),
++    .HCLK(SYS_CLK), .HRESETn(SYS_HRESETn),
+     .RT_CLK(RT_CLK),
++    // build 69: reset controller, as upstream
++    .FCLK(SYS_CLK),      //Make sure SYS_CLK is not gated
++    .PORESETn(SYS_RESETn),  //here SYS_RESETn is PORESETn
++    .DBGRESETREQ(1'b0),
++    .rst_ahb_ctrl_n_o(rst_ahb_ctrl_n_o_from_pss),
++    .rst_apb_ctrl_n_o(rst_apb_ctrl_n_o_from_pss),
++    .rst_dbg_ctrl_n_o(rst_dbg_ctrl_n_o_from_pss),
++    .sys_reset_req_o(sys_reset_req_from_pss),
++    .dram_quiesce_req_o(dram_quiesce_req),
++    .dram_quiesce_ack_i(dram_quiesce_ack),
+     .ADP_AHB(ADP_AHB), .PERIPH_AHB(PERIPH_AHB),
+     .UARTTXDMACLR(1'b0), .UARTRXDMACLR(1'b0),
+     .UARTTXDMASREQ(), .UARTTXDMABREQ(),
+@@ -2234,6 +2306,7 @@
+ // =========================================================================
+ megasoc_power_control u_megasoc_power_control(
+     .PCLK(SYS_CLK), .PRESETn(SYS_RESETn),
++    .WARM_RESETn(SYS_RESETn_int),   // build 69 (upstream #17): ROM/SRAM PPUs also reset on SW/WDOG reset
+     .PCK_APB(PCK_APB),
+     .ROM_qchan_q(ROM_qchan_q), .ROM_qchan_p(ROM_qchan_p),
+     .ROM_RESETn(ROM_RESETn),
+@@ -2241,16 +2314,16 @@
+     .SRAM_RESETn(SRAM_RESETn),
+     .CPU_CORE_q(CPU_CORE_q),
+     .CPU_CORE_PORESETn(CPU_CORE_PORESETn),
+-    .CPU_CORE_WRMRSTn(CPU_CORE_WRMRSTn),
++    .CPU_CORE_WRMRSTn(CPU_CORE_WRMRSTn_pc),
+     .CPU_NEON_q(CPU_NEON_q),
+-    .CPU_L2_q(CPU_L2_q), .CPU_L2_RESETn(CPU_L2_RESETn)
++    .CPU_L2_q(CPU_L2_q), .CPU_L2_RESETn(CPU_L2_RESETn_pc)
+ );
+ 
+ // =========================================================================
+ // SDIO AXI-to-AXILite bridge
+ // =========================================================================
+ mkaxi2axil_bridge u_axi2axil (
+-    .CLK(SYS_CLK), .RST_N(SYS_RESETn),
++    .CLK(SYS_CLK), .RST_N(SYS_RESETn_int),
+     .AXI4_AWVALID(SDIO_S_AXI.AWVALID), .AXI4_AWID(SDIO_S_AXI.AWID),
+     .AXI4_AWADDR(SDIO_S_AXI.AWADDR), .AXI4_AWLEN(SDIO_S_AXI.AWLEN),
+     .AXI4_AWSIZE(SDIO_S_AXI.AWSIZE), .AXI4_AWBURST(SDIO_S_AXI.AWBURST),
+@@ -2295,7 +2368,7 @@
+     .OPT_LITTLE_ENDIAN(1'b1), .OPT_SERDES(1'b0), .OPT_DDR(1'b0),
+     .OPT_EMMC(1'b0), .OPT_1P8V(1'b0), .OPT_CRCTOKEN(1'b1)   // build 63 (12 Nov 2026, MBT-70): OPT_1P8V 1->0, the PMOD has no 1.8 V rail; matches the repository wrapper
+ ) u_sdio_controller (
+-    .i_clk(SYS_CLK), .i_reset(~SYS_RESETn),
++    .i_clk(SYS_CLK), .i_reset(~SYS_RESETn_int),
+     .S_AXIL_AWVALID(SDIO_S_AXIL.AWVALID), .S_AXIL_AWREADY(SDIO_S_AXIL.AWREADY),
+     .S_AXIL_AWADDR(SDIO_S_AXIL.AWADDR[4:0]), .S_AXIL_AWPROT(SDIO_S_AXIL.AWPROT),
+     .S_AXIL_WVALID(SDIO_S_AXIL.WVALID), .S_AXIL_WREADY(SDIO_S_AXIL.WREADY),
+@@ -2557,7 +2630,7 @@
+     .RRESP_EXP_S(EXP_S_AXI.RRESP), .RLAST_EXP_S(EXP_S_AXI.RLAST),
+     .RVALID_EXP_S(EXP_S_AXI.RVALID), .RREADY_EXP_S(EXP_S_AXI.RREADY),
+     // Clock
+-    .clk0clk(SYS_CLK), .clk0clken(SYS_CLKEN), .clk0resetn(SYS_RESETn)
++    .clk0clk(SYS_CLK), .clk0clken(SYS_CLKEN), .clk0resetn(SYS_RESETn_int)
+ );
+ 
+ endmodule
+\ No newline at end of file
