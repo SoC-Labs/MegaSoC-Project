@@ -177,9 +177,26 @@ property of the test, not of the hardware. The regression keeps the image built 
   Build 68 ended its Linux run at 6 days 19 h 40 min (589,237 s, 12:15 UTC), taken for the control run.
 - Fallback: the build 68 bitstream.
 - Records: Jira MGSOC-18 (the FPGA implementation task) and this contribution.
-- Not tested: a warm reset in the middle of DRAM or SD traffic; the debug reset request input (tied to 0, as upstream);
-  a long run on build 69.
+- Tested later on 8 December: a warm reset in the middle of DRAM or SD traffic, section 9. Not tested: the debug reset
+  request input (tied to 0, as upstream); a long run on build 69.
 - Linux cannot ask for the reset yet: the kernel has no driver entry for the controller (`reboot` does nothing).
 - Not in this build: the repair of the monitor's `i` command, the stock boot ROM, the PL031 reset change (#31), the
   AHB default slave and APB slots C to F (#20).
 - Not run, as before: SoC-level simulation, netlist simulation, CDC check, formal proof.
+
+## 9. Warm reset under load (8 December, 16:55 to 17:46 UTC)
+
+`warm_reset_load_20261208.md`. A flash image asks for a reset while the DRAM port or the SD controller is busy, and
+checks the cause, the DRAM and the card after every restart.
+
+| Mode | Resets in three runs | Came back by themselves | Errors |
+|---|---|---|---|
+| Idle, software reset | 700 | 700 | 0 |
+| DRAM loop, software reset in the middle | 700 | 700 | 0 |
+| DRAM loop, watchdog reset | 700 | 700 | 0 |
+| SD reads by DMA, watchdog reset | 700 | 700 | 0 |
+| SD writes by DMA, watchdog reset | 700 | 700 | 0 |
+
+In the 3000-reset run the evidence read back after each restart shows the reset in mid-traffic in 600 of 600 software
+resets in the DRAM loop, 571 of 600 watchdog resets in the DRAM loop, 528 of 600 during SD reads and 441 of 600 during
+SD writes. The control, 10 idle resets with the same program, passes. Linux boots from the card afterwards.
