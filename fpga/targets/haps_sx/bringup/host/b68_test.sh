@@ -1,8 +1,9 @@
 #!/bin/bash
 # b68_test.sh, 30 Nov 2026, haps-dev: board tests of build 68 (build 67 with the upstream QSPI controller, MBT-69).
 # 1 first boot, 2 regression from the flash, 3 DDR4 and SD tests, 4 RAM mode, then rate_test.sh b68 (12 full-flow SD
-# test runs + 60 boots), which ends with sdboot v3 in the flash, the daemon logging and Linux up.
+# test runs + 60 boots), which ends with the SD loader of loader.env in the flash, the daemon logging and Linux up.
 set -u
+. ~/sdcon/loader.env || exit 1   # LOADER, LOADER_MD5, LOADER_NAME: the SD loader to put back (10 Dec 2026; was fixed in this script)
 echo $$ > ~/sdcon/b68.pid
 OUT=~/haps_captures/b68_tests_$(date +%Y%m%d_%H%M%S); mkdir -p $OUT; echo $OUT > ~/sdcon/b68_dir
 ev() { echo "$(date +%H:%M:%S) $*" | tee -a $OUT/run.log; }
@@ -15,7 +16,7 @@ stop_daemon() {
   touch ~/sdcon/stop; for i in $(seq 1 30); do kill -0 "$p" 2>/dev/null || break; sleep 0.5; done; rm -f ~/sdcon/stop
   kill -0 "$p" 2>/dev/null && return 1; return 0
 }
-[ "$(md5sum < ~/build56/sdboot_v3_cache_flash.bin | cut -c1-8)" = 8f875ae6 ] || fin "B68-ABORT restore image md5 mismatch, nothing touched" 1
+[ "$(md5sum < $LOADER | cut -c1-8)" = $LOADER_MD5 ] || fin "B68-ABORT restore image md5 mismatch, nothing touched" 1
 CAP=$(cat ~/sdcon/current)
 ev "== 1. first boot after programming, as the running daemon saw it ($CAP)"
 tr -d '\r' < $CAP/console.log | grep -a -E "^\[mon\] build|is up after" | tail -4 | cut -c1-150 | tee -a $OUT/run.log
@@ -49,9 +50,9 @@ ev2 "== flash cache ON: hello_world, mem_tests, sdio_ticks (programmed, then 'n 
 python3 ~/sdcon/cacheon.py c $OUT2/cacheon prog ~/rebase1/hello_world_flash.bin ~/rebase1/mem_tests_flash.bin ~/abort1/sdio_ticks_flash.bin > $OUT2/cacheon.out 2>&1
 grep -a -E "^c [0-9]+ |SUMMARY" $OUT2/cacheon.out | cut -c1-150 | tee -a $OUT2/run.log
 f=$(ls $OUT2/cacheon/c_001_hello_world.log 2>/dev/null); [ -n "$f" ] && tr -d '\r' < $f | grep -a -E "sync exception|TEST|Hello" | tail -3 | cut -c1-150 | tee -a $OUT2/run.log
-ev2 "== restore: proven sdboot v3 into the flash, daemon, unattended boot"
-( cd ~/build56 && python3 ~/script/haps_qspi.py program sdboot_v3_cache_flash.bin ) > $OUT2/prog_restore.out 2>&1
-grep -q "verify via XIP window: OK" $OUT2/prog_restore.out || ev2 "WARNING: sdboot v3 NOT verified"
+ev2 "== restore: $LOADER_NAME into the flash, daemon, unattended boot"
+( cd $(dirname $LOADER) && python3 ~/script/haps_qspi.py program $(basename $LOADER) ) > $OUT2/prog_restore.out 2>&1
+grep -q "verify via XIP window: OK" $OUT2/prog_restore.out || ev2 "WARNING: $LOADER_NAME NOT verified"
 cd ~/sdcon && setsid nohup python3 -u sdconsole.py --keepalive 60 > daemon64.out 2>&1 < /dev/null & sleep 2
 CAP=$(cat ~/sdcon/current); sleep 3; touch ~/sdcon/reset; t0=$(date +%s)
 while :; do el=$(( $(date +%s) - t0 )); grep -aq "is up after" $CAP/console.log 2>/dev/null && { ev2 "restore: Linux banner $el s after the reset request ($CAP)"; break; }; [ $el -gt 200 ] && { ev2 "restore: TIMEOUT, no Linux banner"; break; }; sleep 1; done

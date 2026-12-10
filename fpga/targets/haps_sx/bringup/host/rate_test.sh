@@ -5,6 +5,7 @@
 #   B. dumpA3 booted ${BOOTS:-60} times without reprogramming
 # dumpA3 = the image that aborted on 26 Nov + the diagnostic stub behind the exception vectors (prints only on an abort).
 set -u
+. ~/sdcon/loader.env || exit 1   # LOADER, LOADER_MD5, LOADER_NAME: the SD loader to put back (10 Dec 2026; was fixed in this script)
 TAG=${1:-run}
 echo $$ > ~/sdcon/rate.pid
 OUT=~/haps_captures/rate_${TAG}_$(date +%Y%m%d_%H%M%S); mkdir -p $OUT; echo $OUT > ~/sdcon/rate_dir
@@ -39,7 +40,7 @@ one() {   # $1 = label, $2 = image
   tr -d '\r' < $OUT/$1.log | grep -a -E "^#DUMP v|^#far|^#code|^#T warm, RAM|^#T cold line, RAM|Unexpected abort|Total SDIO errors" | cut -c1-150 | tee -a $OUT/run.log
 }
 cd ~/abort1 && md5sum -c images.md5 > $OUT/images_md5.out 2>&1 || fin "RATE-ABORT image md5 mismatch, nothing touched" 1
-[ "$(md5sum < ~/build56/sdboot_v3_cache_flash.bin | cut -c1-8)" = 8f875ae6 ] || fin "RATE-ABORT sdboot v3 restore image md5 mismatch, nothing touched" 1
+[ "$(md5sum < $LOADER | cut -c1-8)" = $LOADER_MD5 ] || fin "RATE-ABORT $LOADER_NAME restore image md5 mismatch, nothing touched" 1
 stop_daemon || fin "RATE-ABORT daemon did not stop" 1
 ev "== A. full flow, 12 SD test runs ($TAG)"
 runs=0; exc=0; fail=0
@@ -61,8 +62,8 @@ for f in $(grep -a -l "TEST FAILED" $OUT/boots/bB_*.log 2>/dev/null | head -8); 
   ev "failed boot $(basename $f): $(tr -d '\r' < $f | grep -a -E "Total SDIO errors|Unexpected abort|^#far" | tr '\n' ' ' | cut -c1-200)"
   tr -d '\r' < $f | grep -a -m3 -E "^ERROR|^Test[0-9]+.*FAIL|FAILED" | cut -c1-120 | tee -a $OUT/run.log
 done
-ev "== restore: proven sdboot v3 (md5 8f875ae6) into the flash, daemon, unattended boot"
-( cd ~/build56 && $Q program sdboot_v3_cache_flash.bin ) > $OUT/prog_restore.out 2>&1
-grep -q "verify via XIP window: OK" $OUT/prog_restore.out || ev "WARNING: sdboot v3 NOT verified"
+ev "== restore: $LOADER_NAME (md5 $LOADER_MD5) into the flash, daemon, unattended boot"
+( cd $(dirname $LOADER) && $Q program $(basename $LOADER) ) > $OUT/prog_restore.out 2>&1
+grep -q "verify via XIP window: OK" $OUT/prog_restore.out || ev "WARNING: $LOADER_NAME NOT verified"
 start_daemon_boot restore
 fin "RATE-DONE $TAG: A $exc of $runs aborted, $fail failed otherwise" 0
