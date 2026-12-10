@@ -68,11 +68,14 @@ While sdput runs the host sends one byte every 20 s. Without it the board's rese
 - **The older bench scripts restore sdboot version 3.** `b69_test.sh`, `rc_all.sh`, `wrl_all.sh`, `one_flash.sh` and
   the others end by programming the version 3 image. Version 3 knows only the first kernel set, so after such a script
   the board runs the old kernel again. `host/loader_swap.sh <tag> <version 4 image>` puts version 4 back.
+  **Corrected 10 December:** the scripts now take the loader from `host/loader.env`, which names version 4
+  (`followup_20261210.md`).
 - **The fallback was tested for a missing second set only.** A second set with a bad magic takes the same path in the
   code but was not produced on the card.
 - **`poweroff` still only halts.** There is no power control to call.
 - **The watchdog is not used by Linux.** Its device tree node stays disabled.
 - **MegaSoC-Tech still has sdboot version 3** in `software/src/sdboot/`. Version 4 is here only.
+  **10 December:** version 4 and sdput are proposed there as MegaSoC-Tech PR #37.
 - The first version 4 binary ran the 20-reboot loop. The final one adds one message and the test switch; it ran the
   fallback test and the 5-reboot loop, and is the one in the flash.
 

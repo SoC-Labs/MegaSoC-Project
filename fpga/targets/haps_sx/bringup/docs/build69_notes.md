@@ -170,6 +170,8 @@ happens. The program then starts from its beginning, reaches the same sub-test a
 end. The sub-test expects to run on after `system_sw_reset()`; with the present controller the CPU restarts. That is a
 property of the test, not of the hardware. The regression keeps the image built with `-DSKIP_SWRESET_TEST`;
 `reset_controller_tests` covers the function.
+**10 December:** Jira MBT-77, and MegaSoC-Tech PR #38 does the part in two passes. The corrected test passes 3 runs
+of 3 on the board (`followup_20261210.md`).
 
 ## 8. State and what is not done
 
@@ -178,7 +180,8 @@ property of the test, not of the hardware. The regression keeps the image built 
 - Fallback: the build 68 bitstream.
 - Records: Jira MGSOC-18 (the FPGA implementation task) and this contribution.
 - Tested later on 8 December: a warm reset in the middle of DRAM or SD traffic, section 9. Not tested: the debug reset
-  request input (tied to 0, as upstream); a long run on build 69.
+  request input (tied to 0, as upstream); a long run on build 69. 10 December: the Linux run of 8 December was
+  ended for control runs after 1 d 14 h 4 min without a reset.
 - Linux cannot ask for the reset yet: the kernel has no driver entry for the controller (`reboot` does nothing).
   Done later on 8 December, section 10: the board now runs SD loader version 4 and a kernel with that entry.
 - Not in this build: the repair of the monitor's `i` command, the stock boot ROM, the PL031 reset change (#31), the
@@ -217,4 +220,15 @@ the second set when it is complete and falls back to the first.
 | Loader fallback with the second set missing | the old kernel comes up |
 
 The older bench scripts restore sdboot version 3 at their end, which boots the old kernel. `host/loader_swap.sh` puts
-version 4 back.
+version 4 back. **Corrected 10 December:** the scripts read `host/loader.env`, which names version 4.
+
+## 11. Follow-up, 10 December 2026
+
+`followup_20261210.md`.
+
+- sdboot version 4 and sdput are proposed to MegaSoC-Tech as PR #37.
+- The bench scripts take the loader to put back from `host/loader.env`, which names sdboot version 4. Control runs
+  with the changed scripts gave the results of 8 December, and the board ended on version 4 and the new kernel each
+  time.
+- uart_tests: Jira MBT-77 and MegaSoC-Tech PR #38. The corrected test passes 3 runs of 3 on the board.
+- The Linux run of 8 December was ended for the control runs at 1 d 14 h 4 min, with no reset.

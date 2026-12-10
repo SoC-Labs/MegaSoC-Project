@@ -1,6 +1,7 @@
 #!/bin/bash
 # boot240_test.sh <tag>, 27 Nov 2026, haps-dev: dumpA3 programmed once (one full-flow run), then booted 240 times.
 set -u
+. ~/sdcon/loader.env || exit 1   # LOADER, LOADER_MD5, LOADER_NAME: the SD loader to put back (10 Dec 2026; was fixed in this script)
 TAG=${1:-run}
 echo $$ > ~/sdcon/boot240.pid
 OUT=~/haps_captures/boot240_${TAG}_$(date +%Y%m%d_%H%M%S); mkdir -p $OUT; echo $OUT > ~/sdcon/boot240_dir
@@ -15,8 +16,8 @@ python3 ~/sdcon/bootloop.py bC ${BOOTS:-240} $OUT/boots > $OUT/bootloop.out 2>&1
 ev "boot loop ($TAG): $(tail -1 $OUT/bootloop.out) in $(( $(date +%s) - t0 )) s"
 grep -a -E "EXC|FAIL|HANG|NO-" $OUT/bootloop.out | head -12 | cut -c1-160 | tee -a $OUT/run.log
 d=$(ls -dt ~/haps_captures/suite_* | head -1); ev "banner: $(tr -d '\r' < $OUT/boots/bC_001.log | grep -a -m1 -o 'build [0-9]*' )"
-( cd ~/build56 && $Q program sdboot_v3_cache_flash.bin ) > $OUT/prog_restore.out 2>&1
-grep -q "verify via XIP window: OK" $OUT/prog_restore.out || ev "WARNING: sdboot v3 NOT verified"
+( cd $(dirname $LOADER) && $Q program $(basename $LOADER) ) > $OUT/prog_restore.out 2>&1
+grep -q "verify via XIP window: OK" $OUT/prog_restore.out || ev "WARNING: $LOADER_NAME NOT verified"
 cd ~/sdcon && setsid nohup python3 -u sdconsole.py --keepalive 60 > daemon64.out 2>&1 < /dev/null & sleep 2
 CAP=$(cat ~/sdcon/current); sleep 3; touch ~/sdcon/reset; t0=$(date +%s)
 while :; do el=$(( $(date +%s) - t0 )); grep -aq "is up after" $CAP/console.log 2>/dev/null && { ev "restore: Linux banner $el s after the reset request ($CAP)"; break; }; [ $el -gt 200 ] && { ev "restore: TIMEOUT, no Linux banner"; break; }; sleep 1; done
