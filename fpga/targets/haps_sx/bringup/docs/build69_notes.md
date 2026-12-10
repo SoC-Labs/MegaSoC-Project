@@ -180,6 +180,7 @@ property of the test, not of the hardware. The regression keeps the image built 
 - Tested later on 8 December: a warm reset in the middle of DRAM or SD traffic, section 9. Not tested: the debug reset
   request input (tied to 0, as upstream); a long run on build 69.
 - Linux cannot ask for the reset yet: the kernel has no driver entry for the controller (`reboot` does nothing).
+  Done later on 8 December, section 10: the board now runs SD loader version 4 and a kernel with that entry.
 - Not in this build: the repair of the monitor's `i` command, the stock boot ROM, the PL031 reset change (#31), the
   AHB default slave and APB slots C to F (#20).
 - Not run, as before: SoC-level simulation, netlist simulation, CDC check, formal proof.
@@ -200,3 +201,20 @@ checks the cause, the DRAM and the card after every restart.
 In the 3000-reset run the evidence read back after each restart shows the reset in mid-traffic in 600 of 600 software
 resets in the DRAM loop, 571 of 600 watchdog resets in the DRAM loop, 528 of 600 during SD reads and 441 of 600 during
 SD writes. The control, 10 idle resets with the same program, passes. Linux boots from the card afterwards.
+
+## 10. Linux reset through the controller (8 December, 18:00 to 20:22 UTC)
+
+`linux_reboot_20261208.md`. The kernel gets the reset controller as a syscon with a syscon-reboot node, and `reboot` in
+the shell now resets the SoC. The new kernel and device tree were written to the SD card through the SoC as a second
+set (`MEGASOC2.DTB`, `IMAGE2`); the first set is untouched. The loader in the flash is sdboot version 4, which uses
+the second set when it is complete and falls back to the first.
+
+| Test | Result |
+|---|---|
+| Old kernel, `reboot -f` (control) | no reset |
+| New kernel over the UART, `reboot` | monitor banner 0.3 s later, cause 0x01 |
+| New kernel from the card, reboots in a row | 25 of 25 back to Linux, 28.9 s each |
+| Loader fallback with the second set missing | the old kernel comes up |
+
+The older bench scripts restore sdboot version 3 at their end, which boots the old kernel. `host/loader_swap.sh` puts
+version 4 back.
