@@ -3,8 +3,11 @@
 # with new names; the flash cache part now uses the corrected cacheon.py (no monitor i command) and must pass.
 # 1 first boot, 2 regression from the flash, 3 DDR4 and SD tests, 4 RAM mode, then rate_test.sh b69 (12 full-flow SD
 # test runs + 60 boots), which ends with the SD loader of loader.env in the flash, the daemon logging and Linux up.
+# 10 Dec 2026: part 2 runs uart_tests WITH its software reset part (two passes, MegaSoC-Tech 259a525) in place of the
+# October image built with -DSKIP_SWRESET_TEST. The other nine images are unchanged. UART_IMG can be set from outside.
 set -u
 . ~/sdcon/loader.env || exit 1   # LOADER, LOADER_MD5, LOADER_NAME: the SD loader to put back (10 Dec 2026; was fixed in this script)
+UART_IMG=${UART_IMG:-$HOME/fw_259a525/uart_tests_flash.bin}; UART_MD5=dd3df8ac   # uart_tests of MegaSoC-Tech 259a525 on the FPGA tree, no build option
 echo $$ > ~/sdcon/b69.pid
 OUT=~/haps_captures/b69_tests_$(date +%Y%m%d_%H%M%S); mkdir -p $OUT; echo $OUT > ~/sdcon/b69_dir
 ev() { echo "$(date +%H:%M:%S) $*" | tee -a $OUT/run.log; }
@@ -18,15 +21,19 @@ stop_daemon() {
   kill -0 "$p" 2>/dev/null && return 1; return 0
 }
 [ "$(md5sum < $LOADER | cut -c1-8)" = $LOADER_MD5 ] || fin "B69-ABORT restore image md5 mismatch, nothing touched" 1
+[ "$(md5sum < $UART_IMG | cut -c1-8)" = $UART_MD5 ] || fin "B69-ABORT uart_tests image md5 mismatch, nothing touched" 1
 CAP=$(cat ~/sdcon/current)
 ev "== 1. first boot after programming, as the running daemon saw it ($CAP)"
 tr -d '\r' < $CAP/console.log | grep -a -E "^\[mon\] build|is up after" | tail -4 | cut -c1-150 | tee -a $OUT/run.log
 stop_daemon || fin "B69-ABORT daemon did not stop" 1
-ev "== 2. regression, the 10 proven images from the flash (CPU caches on)"
+ev "== 2. regression, 10 images from the flash (CPU caches on): the 9 proven images and uart_tests with its reset part"
 cd ~/build56; t0=$(date +%s)
-$Q suite --winbond dap_tests_flash.bin gic_tests_flash.bin hello_world_flash.bin low_power_tests_flash.bin mem_tests_flash.bin neon_tests_flash.bin peripheral_test_flash.bin pl011_uart_tests_flash.bin timer_tests_flash.bin uart_tests_hw_flash.bin > $OUT/suite10.out 2>&1
+$Q suite --winbond dap_tests_flash.bin gic_tests_flash.bin hello_world_flash.bin low_power_tests_flash.bin mem_tests_flash.bin neon_tests_flash.bin peripheral_test_flash.bin pl011_uart_tests_flash.bin timer_tests_flash.bin $UART_IMG > $OUT/suite10.out 2>&1
 ev "suite exit=$? in $(( $(date +%s) - t0 )) s for 10 images"; grep -a -E "$keep" $OUT/suite10.out | tr -s ' ' | tr '\n' ';' | tee -a $OUT/run.log; echo | tee -a $OUT/run.log
 d=$(ls -dt ~/haps_captures/suite_* | head -1); ev "banner in a suite log: $(tr -d '\r' < $d/hello_world.log | grep -a -m1 '^\[mon\] build' | cut -c1-90)"
+u=$d/$(basename $UART_IMG _flash.bin).log
+ev "uart_tests log: starts $(tr -d '\r' < $u | grep -a -c 'MegaSoC CMSDK UART Integration test'), monitor banners $(tr -d '\r' < $u | grep -a -c '^\[mon\] build'), second pass lines $(tr -d '\r' < $u | grep -a -c 'second pass after the restart'), end markers $(grep -a -c $'\x04' $u), TEST PASSED $(tr -d '\r' < $u | grep -a -c 'TEST PASSED')"
+tr -d '\r' < $u | grep -a "UART0 at entry\|reset values\|the mark is gone\|Total integration\|ERROR" | cut -c1-150 | sed 's/^/      /' | tee -a $OUT/run.log
 ev "== 3. DDR4 test, sdio_tests (unpatched image 390d04de and the 25 Nov image), SD write stress"
 for i in ~/abort1/ddr4_fpga_tests_flash.bin ~/abort1/sdio_ticks_flash.bin ~/sd1/sdio_v9t_ready_wait_ticks_flash.bin ~/rebase1/sd_mbw_4bit_10mhz_flash.bin; do
   ( cd $(dirname $i) && $Q suite --winbond --timeout 900 $(basename $i) ) > $OUT/one.out 2>&1

@@ -172,6 +172,8 @@ property of the test, not of the hardware. The regression keeps the image built 
 `reset_controller_tests` covers the function.
 **10 December:** Jira MBT-77, and MegaSoC-Tech PR #38 does the part in two passes. The corrected test passes 3 runs
 of 3 on the board (`followup_20261210.md`).
+**10 December, later:** PR #38 is merged as 259a525. The regression runs uart_tests with its reset part, 10 of 10
+images in 290 s (`followup_20261210.md`, section 5).
 
 ## 8. State and what is not done
 
@@ -232,3 +234,5 @@ version 4 back. **Corrected 10 December:** the scripts read `host/loader.env`, w
   time.
 - uart_tests: Jira MBT-77 and MegaSoC-Tech PR #38. The corrected test passes 3 runs of 3 on the board.
 - The Linux run of 8 December was ended for the control runs at 1 d 14 h 4 min, with no reset.
+- Afternoon: MegaSoC-Tech PRs #37 and #38 are merged. The `megasoc_tech` pointer moves to 259a525, the regression
+  runs uart_tests with its reset part, and MBT-77 is closed (`followup_20261210.md`, section 5).
